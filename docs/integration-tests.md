@@ -95,8 +95,10 @@ takes over, in two executions configured in the root `pom.xml`:
       A scenario's `invoker.properties` can change the goals, like `mvn verify` for `failsafe-nested-tree`.
       Everything Maven prints goes to `build.log` in the copy.
    3. Runs the scenario's `verify.groovy`, which runs `src/it/verify-tree.groovy`:
-      1. Fails if `build.log` has a `ForkStarter IOException` warning. That is all surefire prints when the reporter
-         throws inside it, and it then drops the test set from the results (issue #116).
+      1. Fails if `build.log` has a `ForkStarter IOException` warning, which is all surefire prints when the reporter
+         throws inside it (it then drops the test set from the results, issue #116), or the warning
+         `maven-surefire-junit5-tree-reporter could not print the tree`, which the reporter logs when it catches its own
+         error.
       2. Takes the lines between `T E S T S` and `Results:` from `build.log`. That is where the tree is printed.
       3. Normalizes them: drops `Picked up ...` notices from the JVM, ANSI colors, the `[INFO] ` prefix and trailing
          spaces, and replaces every elapsed time (`- 0.021 s`, or `- 0.021` on surefire 3.0.0) with `- <time>`.
@@ -228,7 +230,9 @@ a `NoClassDefFoundError` inside surefire, which dropped the test set from the re
 ended in BUILD SUCCESS. This scenario has one failing test among three and no `testFailureIgnore`. Its
 `invoker.properties` sets `invoker.buildResult = failure`, so the invoker expects the sample build to fail, and its
 `verify.groovy` checks the results line (`Tests run: 3, Failures: 1, Errors: 0, Skipped: 0`) and `BUILD FAILURE`
-before the tree. With the import that caused #116 put back, it fails on surefire 3.7.0.
+before the tree. With the import that caused #116 put back, it fails on surefire 3.7.0. Since the reporter catches its
+own errors (`ConsoleTreeReporter`), such a bug no longer passes the build, but the scenario still fails on the missing
+tree and on the warning.
 
 **`parameterized-grouping`.** The tree recognizes an invocation by the index surefire adds to the name of
 its method (`add(int)[2]`). Surefire 3.0.0 and 3.2.5 only send it for methods with parameters, so the tests without

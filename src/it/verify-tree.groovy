@@ -18,6 +18,9 @@ def lines = new File(basedir, 'build.log').getText('UTF-8').readLines()
 // results (issue #116)
 def forkError = lines.find { it.contains('ForkStarter IOException') }
 assert !forkError: "the reporter threw an error inside surefire, see the dump file: ${forkError}"
+// The reporter catches its own errors since then, and logs this warning instead
+def reporterError = lines.find { it.contains('maven-surefire-junit5-tree-reporter could not print the tree') }
+assert !reporterError: "the reporter failed: ${reporterError}"
 
 def start = lines.findIndexOf { it.contains('T E S T S') }
 assert start >= 0: "no surefire test output in ${basedir}/build.log"
