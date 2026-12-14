@@ -6,11 +6,9 @@
 │  ├─ ── cOverloaded(String) (2 passed) - <time>
 │  ├─ ┬─ dDisplayed(int) (1 passed, 1 skipped) - <time>
 │  │  └─ ↷ [2] 2 (Assumption failed: two is skipped) - <time>
-│  ├─ ✔ eRepeated() repetition 1 of 2 - <time>
-│  ├─ ✔ eRepeated() repetition 2 of 2 - <time>
+│  ├─ ── eRepeated() (2 passed) - <time>
 │  ├─ ── fRepeatedWithInfo(RepetitionInfo) (2 passed) - <time>
-│  ├─ ✔ gFactory() first dynamic test - <time>
-│  ├─ ✔ gFactory() second dynamic test - <time>
+│  ├─ ── gFactory() (2 passed) - <time>
 │  ├─ ✔ foo[1] - <time>
 │  └─ ✔ Last plain test - <time>
 └─ ── Inner (4 passed, 1 failed) - <time>

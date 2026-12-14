@@ -21,8 +21,9 @@
    │  ├─ ✔ 0 + 1 = 1 - <time>
    │  ├─ ✔ 1 + 2 = 3 - <time>
    │  └─ ✔ 49 + 51 = 100 - <time>
-   ├─ ✔ Dynamic Add test - <time>
-   └─ ✔ Dynamic Multiply test - <time>
+   └─ ┬─ dynamic() - <time>
+      ├─ ✔ Dynamic Add test - <time>
+      └─ ✔ Dynamic Multiply test - <time>
 ┬─ Results Sample - <time>
 │  ├─ ✔ Should pass - <time>
 │  ├─ ✘ Should fail - <time>
