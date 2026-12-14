@@ -14,6 +14,11 @@ on:
   pull_request:
     branches: [ "master" ]
 
+env:
+  # Maven Central answers 429 to busy runners, retry longer than the default 3 times 5 s. MAVEN_ARGS also reaches the
+  # sample builds of the integration tests, which run in their own Maven process.
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=10 -Daether.connector.http.retryHandler.interval=10000
+
 jobs:
   surefire-versions:
     # Builds the list of maven-surefire-plugin versions the integration tests in src/it run with, see Compatibility in
