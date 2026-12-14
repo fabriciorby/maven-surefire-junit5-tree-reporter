@@ -14,6 +14,11 @@
 
 def lines = new File(basedir, 'build.log').getText('UTF-8').readLines()
 
+// An error in the reporter inside surefire only shows up as this warning, and surefire drops the test set from the
+// results (issue #116)
+def forkError = lines.find { it.contains('ForkStarter IOException') }
+assert !forkError: "the reporter threw an error inside surefire, see the dump file: ${forkError}"
+
 def start = lines.findIndexOf { it.contains('T E S T S') }
 assert start >= 0: "no surefire test output in ${basedir}/build.log"
 def end = lines.findIndexOf(start) { it ==~ /\[(INFO|WARNING|ERROR)\] Results:/ }

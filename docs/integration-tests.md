@@ -70,7 +70,10 @@ src/it/
 │   ├── expected-summary.txt      Golden file, the "Failed tests" block
 │   └── expected-github-summary.md  Golden file, what is appended to GITHUB_STEP_SUMMARY
 ├── failure-summary-forks/        The same tests in 3 forks, summary compared with sortSummary
-└── failure-summary-failsafe/     The same tests with maven-failsafe-plugin, run twice in the same build
+├── failure-summary-failsafe/     The same tests with maven-failsafe-plugin, run twice in the same build
+└── failing-build/                A failing test without testFailureIgnore: the build must fail
+    ├── invoker.properties        invoker.buildResult = failure
+    └── verify.groovy             Checks the results surefire counted, then the tree
 ```
 
 Each scenario is a small but complete Maven project. Its tests can be read side by side with its
@@ -92,10 +95,12 @@ takes over, in two executions configured in the root `pom.xml`:
       A scenario's `invoker.properties` can change the goals, like `mvn verify` for `failsafe-nested-tree`.
       Everything Maven prints goes to `build.log` in the copy.
    3. Runs the scenario's `verify.groovy`, which runs `src/it/verify-tree.groovy`:
-      1. Takes the lines between `T E S T S` and `Results:` from `build.log`. That is where the tree is printed.
-      2. Normalizes them: drops `Picked up ...` notices from the JVM, ANSI colors, the `[INFO] ` prefix and trailing
+      1. Fails if `build.log` has a `ForkStarter IOException` warning. That is all surefire prints when the reporter
+         throws inside it, and it then drops the test set from the results (issue #116).
+      2. Takes the lines between `T E S T S` and `Results:` from `build.log`. That is where the tree is printed.
+      3. Normalizes them: drops `Picked up ...` notices from the JVM, ANSI colors, the `[INFO] ` prefix and trailing
          spaces, and replaces every elapsed time (`- 0.021 s`, or `- 0.021` on surefire 3.0.0) with `- <time>`.
-      3. Compares the result with the golden file of the running surefire version (see
+      4. Compares the result with the golden file of the running surefire version (see
          [Golden files per surefire version](#golden-files-per-surefire-version)). If they differ, the scenario fails
          with a line diff (`-` only in the golden file, `+` only in the build).
 3. The build fails if any scenario failed. Each failure shows the diff in the console.
@@ -217,6 +222,14 @@ the second summary must be equal to the first, so nothing leaks from one executi
 the tests of `failure-summary` take them with it, so running one alone needs
 `-Dinvoker.test=failure-summary,failure-summary-forks,failure-summary-failsafe`.
 
+**`failing-build`.** Every other scenario sets `testFailureIgnore`, so none of them would notice if a failing test no
+longer failed the build. That is what happened with surefire 3.7.0 and reporter 2.2.0 (issue #116): the reporter threw
+a `NoClassDefFoundError` inside surefire, which dropped the test set from the results, printed `Tests run: 0` and
+ended in BUILD SUCCESS. This scenario has one failing test among three and no `testFailureIgnore`. Its
+`invoker.properties` sets `invoker.buildResult = failure`, so the invoker expects the sample build to fail, and its
+`verify.groovy` checks the results line (`Tests run: 3, Failures: 1, Errors: 0, Skipped: 0`) and `BUILD FAILURE`
+before the tree. With the import that caused #116 put back, it fails on surefire 3.7.0.
+
 **`parameterized-grouping`.** The tree recognizes an invocation by the index surefire adds to the name of
 its method (`add(int)[2]`). Surefire 3.0.0 and 3.2.5 only send it for methods with parameters, so the tests without
 parameters of the scenario (`eRepeated` and `gFactory`) are not grouped there, and those two versions have their own
@@ -243,7 +256,7 @@ classes by class name. Without it, JUnit uses an order that is deterministic but
 
 **`<testFailureIgnore>true</testFailureIgnore>` in the sample poms.** Scenarios have tests that fail on purpose, to
 assert how failures and errors are printed. This keeps the sample build successful, so the invoker goes on to the
-verify script.
+verify script. `failing-build` is the exception: it checks that the build fails.
 
 **Groovy in the verify script.** It runs inside the invoker with no setup, and reads a log and compares text in a few
 lines. Every scenario's `verify.groovy` is one line that runs the shared `verify-tree.groovy`, so the comparison

@@ -1,0 +1,5 @@
+┬─ Failing Sample - <time>
+│  ├─ ✘ Should fail - <time>
+│  └─ ✔ Should pass - <time>
+└─ ── Inner - <time>
+      └─ ✔ Inner test should pass - <time>
