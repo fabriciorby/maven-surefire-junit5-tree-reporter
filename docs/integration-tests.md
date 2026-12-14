@@ -21,6 +21,7 @@ the [README](../README.md)).
   * [How a run works](#how-a-run-works)
   * [Why each piece is there](#why-each-piece-is-there)
   * [Golden files per surefire version](#golden-files-per-surefire-version)
+  * [Surefire canary](#surefire-canary)
 * [Unit tests](#unit-tests)
 * [Adding a test for a bug](#adding-a-test-for-a-bug)
 * [Commands](#commands)
@@ -131,6 +132,10 @@ nothing: the golden file of the closest older version keeps applying.
 
 If the previous version stays supported, it is added to `OLDER_VERSIONS`. The dependency graph upload runs in its own
 `dependency-graph` job, so it does not depend on the matrix.
+
+Maven Central sometimes answers `429 Too Many Requests` to the shared GitHub runners. Both workflows set `MAVEN_ARGS`
+to retry 10 times, starting at 10 s (the default is 3 times, starting at 5 s). `MAVEN_ARGS` also reaches the sample
+builds, which run in their own Maven process.
 
 CI runs `mvn integration-test` and not `mvn verify`, because the `verify` phase also runs the gpg signing used for
 releases. The release workflow runs `mvn deploy`, which passes through `integration-test`, so a release runs these
@@ -309,6 +314,28 @@ versions.
   for the versions that file covers.
 * `-Dsnapshot.update=new` writes `expected-output-<running version>.txt`. This is the one for a new surefire version that
   prints a different tree: the file in use keeps the tree of the older versions.
+
+### Surefire canary
+
+The CI matrix only runs the versions this project already knows. Issue #116 showed the gap: surefire 3.7.0 removed a
+class the reporter used, every failing test of the users on 3.7.0 passed the build, and CI only saw it once
+Dependabot's weekly bump ran. `.github/workflows/surefire-canary.yml` runs every day (and by hand from the Actions
+tab) against the versions the matrix does not have yet:
+
+* the latest release of `maven-surefire-plugin`, `<release>` of its `maven-metadata.xml` in Maven Central;
+* the latest snapshot, `<latest>` in the [Apache snapshot repository](https://repository.apache.org/content/repositories/snapshots),
+  so a change on surefire's master shows up before it is released. Its job adds that repository to
+  `~/.m2/settings.xml`, which the sample builds merge with `src/it/settings.xml`.
+
+Each version runs `mvn integration-test -Dit.surefire.version=<version>` with the reporter of master, built against
+`maven.surefire.version`, which is what a user moving to that surefire version gets. A version without its own golden
+file is compared with the closest older one (see [Golden files per surefire version](#golden-files-per-surefire-version)),
+so a new version only fails when it prints a different tree or breaks the build, like `failing-build` checks.
+
+When a job fails, the `report` job opens an issue titled `Surefire canary failed` with the versions and a link to the
+run, or comments on that issue if it is still open. What to do next depends on the diff in the red job: a bug in the
+reporter gets fixed, and a tree that surefire really changed gets its golden file with `-Dsnapshot.update=new`. The
+issue is closed by hand once the canary is green again.
 
 ## Unit tests
 

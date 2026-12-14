@@ -1,0 +1,109 @@
+# Runs the integration tests in src/it against maven-surefire-plugin versions this project does not test yet: the
+# latest release on Maven Central and the latest snapshot from the Apache snapshot repository. A new surefire version
+# that breaks the reporter (as 3.7.0 did, issue #116) then shows up here before Dependabot's weekly bump, or before
+# the release for a snapshot. On a failure it opens an issue, or comments on the one already open.
+#
+# The reporter is built from master as it is, against maven.surefire.version: only the surefire that runs the sample
+# builds changes, which is what a user moving to the new version gets.
+
+name: Surefire canary
+
+on:
+  schedule:
+    - cron: '17 5 * * *' # every day at 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Maven Central answers 429 to busy runners, retry longer than the default 3 times 5 s
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=10 -Daether.connector.http.retryHandler.interval=10000
+
+jobs:
+  surefire-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+    steps:
+    - id: versions
+      run: |
+        release=$(curl -fsSL --retry 5 https://repo1.maven.org/maven2/org/apache/maven/plugins/maven-surefire-plugin/maven-metadata.xml \
+          | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
+        test -n "$release" || { echo "no release of maven-surefire-plugin found"; exit 1; }
+        # the snapshot repository may have no snapshot right after a release, the canary then only runs the release
+        snapshot=$(curl -fsSL --retry 5 https://repository.apache.org/content/repositories/snapshots/org/apache/maven/plugins/maven-surefire-plugin/maven-metadata.xml \
+          | sed -n 's:.*<latest>\(.*-SNAPSHOT\)</latest>.*:\1:p' || true)
+        echo "versions=$(jq -cn --arg r "$release" --arg s "$snapshot" '[$r, $s] | map(select(. != "")) | unique')" >> "$GITHUB_OUTPUT"
+
+  canary:
+    name: surefire ${{ matrix.surefire }}
+    needs: surefire-versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        surefire: ${{ fromJSON(needs.surefire-versions.outputs.versions) }}
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up JDK 8
+      uses: actions/setup-java@v6
+      with:
+        java-version: '8'
+        distribution: 'temurin'
+        cache: maven
+    - name: Add the Apache snapshot repository
+      if: endsWith(matrix.surefire, '-SNAPSHOT')
+      # merged into the settings of the sample builds (mergeUserSettings), next to src/it/settings.xml
+      run: |
+        mkdir -p ~/.m2
+        cat > ~/.m2/settings.xml <<'XML'
+        <settings>
+          <profiles>
+            <profile>
+              <id>apache-snapshots</id>
+              <activation><activeByDefault>true</activeByDefault></activation>
+              <repositories>
+                <repository>
+                  <id>apache.snapshots</id>
+                  <url>https://repository.apache.org/content/repositories/snapshots</url>
+                  <releases><enabled>false</enabled></releases>
+                  <snapshots><enabled>true</enabled></snapshots>
+                </repository>
+              </repositories>
+              <pluginRepositories>
+                <pluginRepository>
+                  <id>apache.snapshots</id>
+                  <url>https://repository.apache.org/content/repositories/snapshots</url>
+                  <releases><enabled>false</enabled></releases>
+                  <snapshots><enabled>true</enabled></snapshots>
+                </pluginRepository>
+              </pluginRepositories>
+            </profile>
+          </profiles>
+        </settings>
+        XML
+    - name: Integration tests
+      run: mvn -B integration-test --file pom.xml -Dit.surefire.version=${{ matrix.surefire }}
+
+  report:
+    needs: [surefire-versions, canary]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+    - env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+        VERSIONS: ${{ needs.surefire-versions.outputs.versions }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        title="Surefire canary failed"
+        body=$(printf 'The integration tests failed with maven-surefire-plugin %s, see %s\n\nThe Integration tests step of each red job shows the diff of the scenarios that failed. See docs/integration-tests.md, "Surefire canary".' "$VERSIONS" "$RUN_URL")
+        issue=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+        if [ -n "$issue" ]; then
+          gh issue comment "$issue" --body "$body"
+        else
+          gh issue create --title "$title" --body "$body"
+        fi
