@@ -78,7 +78,7 @@ public class TestReportHandler {
         List<String> path = getTestClassPath(SourceName.of(entry));
         Optional<Node> existing = Node.getBranchNode(node, path);
         if (existing.isPresent()) {
-            if (created.containsKey(existing.get()) && !isBlank(entry.getSourceText())) {
+            if (created.containsKey(existing.get()) && hasDisplayName(entry)) {
                 created.put(existing.get(), entry.getSourceText());
             }
             return existing.get();
@@ -91,7 +91,7 @@ public class TestReportHandler {
         Node current = leaf;
         for (int i = path.size() - 1; i > 0; i--) {
             if (current.getClassReportEntry() == null && !created.containsKey(current)) {
-                created.put(current, i == path.size() - 1 && !isBlank(entry.getSourceText())
+                created.put(current, i == path.size() - 1 && hasDisplayName(entry)
                         ? entry.getSourceText() : path.get(i));
             }
             current = current.getParent();
@@ -117,6 +117,16 @@ public class TestReportHandler {
             elapsed += elapsedOf(branch);
         }
         return elapsed;
+    }
+
+    /**
+     * Surefire 3.7.0 sends the tests of a nested class that never started (e.g. inside a @Disabled class) with the
+     * binary class name as source text, which is not a display name.
+     */
+    private static boolean hasDisplayName(ReportEntry entry) {
+        String sourceText = entry.getSourceText();
+        return !isBlank(sourceText) && !sourceText.equals(SourceName.of(entry))
+                && !sourceText.equals(entry.getSourceName());
     }
 
     private static boolean isBlank(String value) {
