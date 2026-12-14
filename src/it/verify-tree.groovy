@@ -4,7 +4,13 @@
 // A scenario that reuses another scenario's tests sets goldenScenario to compare with that scenario's golden files.
 // A scenario whose classes run in parallel sets sortClassBlocks, so the trees of its top-level classes are compared in
 // name order instead of the order they completed in. Only the UNICODE theme is supported there.
-// Run with -Dsnapshot.update=true to write the current tree as the new golden file.
+//
+// Golden files are picked by version range: expected-output-<version>.txt holds the tree from that surefire version on,
+// until the next versioned file. expected-output.txt holds the tree below the lowest versioned file, or for every
+// version when there is none. A qualifier is ignored, so 3.7.1-SNAPSHOT uses the file of 3.7.1 or the closest below.
+// Run with -Dsnapshot.update=true to accept the current tree into the golden file in use, as after a change in the
+// reporter, or with -Dsnapshot.update=new to write it to expected-output-<running version>.txt, when a new surefire
+// version changes the tree. Either one only writes when the tree differs.
 
 def lines = new File(basedir, 'build.log').getText('UTF-8').readLines()
 
@@ -22,14 +28,17 @@ def actual = lines.subList(start + 2, end) // skips the dashes below T E S T S
         .join('\n').trim() + '\n'
 if (binding.hasVariable('sortClassBlocks') && sortClassBlocks) actual = sortedByClass(actual)
 
-// expected-output-<surefire version>.txt wins over expected-output.txt when the tree differs between versions
 def scenarioDir = new File(itSourceDir, binding.hasVariable('goldenScenario') ? goldenScenario : basedir.name)
-def golden = new File(scenarioDir, "expected-output-${surefireVersion}.txt")
-if (!golden.exists()) golden = new File(scenarioDir, 'expected-output.txt')
+def golden = goldenFor(scenarioDir, surefireVersion)
 
-if (Boolean.parseBoolean(snapshotUpdate)) {
-    golden.setText(actual, 'UTF-8')
-    println "Updated ${golden}"
+if (snapshotUpdate in ['true', 'new']) {
+    def current = golden.exists() ? golden.getText('UTF-8').replace('\r\n', '\n') : null
+    if (current != actual) {
+        // "new": the tree changed with this surefire version, so the file in use keeps the older versions
+        if (snapshotUpdate == 'new') golden = new File(scenarioDir, "expected-output-${versionParts(surefireVersion).join('.')}.txt")
+        golden.setText(actual, 'UTF-8')
+        println "Updated ${golden}"
+    }
 }
 assert golden.exists(): "golden file missing, run with -Dsnapshot.update=true to create ${golden}"
 
@@ -37,7 +46,7 @@ def expected = golden.getText('UTF-8').replace('\r\n', '\n')
 if (binding.hasVariable('sortClassBlocks') && sortClassBlocks) expected = sortedByClass(expected)
 if (actual != expected) {
     throw new AssertionError("Tree printed with surefire ${surefireVersion} differs from ${golden}, " +
-            "run with -Dsnapshot.update=true to accept it\n" + diff(expected.readLines(), actual.readLines()))
+            "run with -Dsnapshot.update=true (or =new for a tree that changed with this surefire version) to accept it\n" + diff(expected.readLines(), actual.readLines()))
 }
 
 // Splits the tree in the blocks of its top-level classes, each starting with "┬─ " or "── ", and sorts them
@@ -70,4 +79,30 @@ static String diff(List<String> expected, List<String> actual) {
         }
     }
     out.join('\n')
+}
+
+// The golden file of the highest version lower than or equal to the running one, or expected-output.txt
+static File goldenFor(File scenarioDir, String surefireVersion) {
+    def running = versionParts(surefireVersion)
+    def candidates = (scenarioDir.listFiles() ?: [] as File[])
+            .findAll { it.name ==~ /expected-output-\d+(\.\d+)*\.txt/ }
+            .findAll { compareVersions(versionParts(it.name), running) <= 0 }
+    candidates ? candidates.max { a, b -> compareVersions(versionParts(a.name), versionParts(b.name)) }
+            : new File(scenarioDir, 'expected-output.txt')
+}
+
+// "3.7.1-SNAPSHOT" and "expected-output-3.7.1.txt" are both [3, 7, 1]
+static List<Integer> versionParts(String text) {
+    def match = text =~ /(\d+(?:\.\d+)*)/
+    assert match.find(): "no version in ${text}"
+    match.group(1).split(/\./).collect { it as int }
+}
+
+static int compareVersions(List<Integer> a, List<Integer> b) {
+    for (int i = 0; i < Math.max(a.size(), b.size()); i++) {
+        int x = i < a.size() ? a[i] : 0
+        int y = i < b.size() ? b[i] : 0
+        if (x != y) return x <=> y
+    }
+    0
 }

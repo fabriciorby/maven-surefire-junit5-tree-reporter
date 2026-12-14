@@ -28,7 +28,7 @@
         <maven-invoker-plugin.version>3.10.1</maven-invoker-plugin.version>
         <!-- maven-surefire-plugin used by the integration tests in src/it, CI runs one job per supported version -->
         <it.surefire.version>${maven.surefire.version}</it.surefire.version>
-        <!-- -Dsnapshot.update=true writes the current tree as the new golden file -->
+        <!-- -Dsnapshot.update=true writes the current tree to the golden file in use, =new to expected-output-<surefire version>.txt -->
         <snapshot.update>false</snapshot.update>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <junit-bom.version>5.14.0</junit-bom.version>

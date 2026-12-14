@@ -13,13 +13,15 @@
 │  ├─ ┬─ dDisplayed(int) - <time>
 │  │  ├─ ✔ [1] 1 - <time>
 │  │  └─ ↷ [2] 2 (Assumption failed: two is skipped) - <time>
-│  ├─ ✔ eRepeated() repetition 1 of 2 - <time>
-│  ├─ ✔ eRepeated() repetition 2 of 2 - <time>
+│  ├─ ┬─ eRepeated() - <time>
+│  │  ├─ ✔ repetition 1 of 2 - <time>
+│  │  └─ ✔ repetition 2 of 2 - <time>
 │  ├─ ┬─ fRepeatedWithInfo(RepetitionInfo) - <time>
 │  │  ├─ ✔ repetition 1 of 2 - <time>
 │  │  └─ ✔ repetition 2 of 2 - <time>
-│  ├─ ✔ gFactory() first dynamic test - <time>
-│  ├─ ✔ gFactory() second dynamic test - <time>
+│  ├─ ┬─ gFactory() - <time>
+│  │  ├─ ✔ first dynamic test - <time>
+│  │  └─ ✔ second dynamic test - <time>
 │  ├─ ✔ foo[1] - <time>
 │  └─ ✔ Last plain test - <time>
 └─ ── Inner - <time>

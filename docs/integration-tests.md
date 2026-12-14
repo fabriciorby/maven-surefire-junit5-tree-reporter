@@ -39,14 +39,16 @@ src/it/
 │   ├── src/test/java/sample/     The JUnit5 tests whose tree is asserted
 │   ├── src/test/resources/junit-platform.properties
 │   ├── verify.groovy             One line that runs ../verify-tree.groovy
-│   ├── expected-output.txt       Golden file, the expected tree
-│   └── expected-output-3.5.3.txt Golden file only for surefire 3.5.3, which prints a different tree
+│   ├── expected-output.txt       Golden file, the expected tree from the oldest surefire version on
+│   ├── expected-output-3.5.3.txt Golden file from surefire 3.5.3 on, which groups a @TestFactory without parameters
+│   ├── expected-output-3.6.0.txt Golden file from 3.6.0 on, which reports the @Nested class of a @Disabled class
+│   └── expected-output-3.7.0.txt Golden file from 3.7.0 on, which reports the tests inside that @Nested class
 ├── hide-results-on-success/      EMOJI theme, hideResultsOnSuccess and printBlankLineBetweenTests
 │   └── ...
 ├── parameterized-grouping/       UNICODE theme and the grouping of parameterized tests
 │   ├── ...
-│   ├── expected-output.txt       Golden file for 3.5.3 and 3.6.0
-│   └── expected-output-3.2.5.txt, expected-output-3.0.0.txt   Same tree, but a @RepeatedTest and a @TestFactory without parameters are not grouped
+│   ├── expected-output.txt       Golden file for 3.0.0 and 3.2.5: a @RepeatedTest and a @TestFactory without parameters are not grouped
+│   └── expected-output-3.5.3.txt Golden file from 3.5.3 on, where they are grouped
 ├── failsafe-nested-tree/         nested-tree's tests run with maven-failsafe-plugin instead of surefire
 │   ├── pom.xml                   Same configuration on maven-failsafe-plugin, reads ../nested-tree/src/test
 │   ├── invoker.properties        Runs mvn verify, failsafe runs in the integration-test phase
@@ -93,28 +95,32 @@ takes over, in two executions configured in the root `pom.xml`:
       1. Takes the lines between `T E S T S` and `Results:` from `build.log`. That is where the tree is printed.
       2. Normalizes them: drops `Picked up ...` notices from the JVM, ANSI colors, the `[INFO] ` prefix and trailing
          spaces, and replaces every elapsed time (`- 0.021 s`, or `- 0.021` on surefire 3.0.0) with `- <time>`.
-      3. Compares the result with `expected-output-<version>.txt` if that file exists, otherwise with
-         `expected-output.txt`. If they differ, the scenario fails with a line diff (`-` only in the golden file,
-         `+` only in the build).
+      3. Compares the result with the golden file of the running surefire version (see
+         [Golden files per surefire version](#golden-files-per-surefire-version)). If they differ, the scenario fails
+         with a line diff (`-` only in the golden file, `+` only in the build).
 3. The build fails if any scenario failed. Each failure shows the diff in the console.
 
-The surefire version is `-Dit.surefire.version`, `3.6.0` (`maven.surefire.version` in the root pom) by default. CI
+The surefire version is `-Dit.surefire.version`, `3.7.0` (`maven.surefire.version` in the root pom) by default. CI
 runs the whole build once per version in `.github/workflows/maven-test-suite.yml`. A first job, `surefire-versions`,
 builds the list: the older versions in `OLDER_VERSIONS` plus `maven.surefire.version` read from the root pom.
 
 ```yaml
 env:
-  OLDER_VERSIONS: '["3.0.0", "3.2.5", "3.5.3"]'
+  OLDER_VERSIONS: '["3.0.0", "3.2.5", "3.5.3", "3.6.0", "3.6.1"]'
 ```
 
 The `build` job then runs once per version in that list, with `fail-fast: false`, so every version finishes and the
-red jobs (named `surefire 3.0.0`, ..., `surefire 3.6.0`) show exactly which versions broke.
+red jobs (named `surefire 3.0.0`, ..., `surefire 3.7.0`) show exactly which versions broke.
 
 Moving the project to a new surefire version takes two changes:
 
 1. `maven.surefire.version` in the root `pom.xml`. The compile dependencies, the project's own surefire and the CI
    matrix follow it.
 2. The Compatibility table of the README.
+
+A scenario whose tree changes with the new version gets a golden file for it (`-Dsnapshot.update=new`, see
+[Golden files per surefire version](#golden-files-per-surefire-version)). A scenario whose tree does not change needs
+nothing: the golden file of the closest older version keeps applying.
 
 If the previous version stays supported, it is added to `OLDER_VERSIONS`. The dependency graph upload runs in its own
 `dependency-graph` job, so it does not depend on the matrix.
@@ -222,8 +228,8 @@ named `foo[1]` that must not be grouped.
 it run `verify.groovy`, the name most Maven projects use.
 
 **`<scriptVariables>`.** Values the Groovy script receives: `itSourceDir` to find the golden files in `src/it` (the
-script runs in the copy under `target`), `surefireVersion` to pick the per-version golden file, and `snapshotUpdate`
-for `-Dsnapshot.update=true`.
+script runs in the copy under `target`), `surefireVersion` to pick the golden file of that version, and
+`snapshotUpdate` for `-Dsnapshot.update`.
 
 **`<mavenOpts>-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8</mavenOpts>`.** The UNICODE and EMOJI themes print
 characters outside ASCII. Without this, a machine with a non UTF-8 default (like a CI runner with the `POSIX` locale)
@@ -245,17 +251,47 @@ logic lives in one place.
 
 ### Golden files per surefire version
 
-`expected-output.txt` is the tree most versions print. A version only gets its own `expected-output-<version>.txt`
-when surefire itself sends different events, not when the reporter has a bug. For example
-`nested-tree` and `parallel-tree` have `expected-output-3.2.5.txt` and `expected-output-3.0.0.txt` because the
-parameterized tests are grouped, and those versions do not group a `@TestFactory` without parameters.
-`nested-tree/expected-output-3.5.3.txt`: surefire 3.5.3 does not report the `@Nested` class of a `@Disabled` class
-at all, so the tree has one line less. `parameterized-grouping` has `expected-output-3.2.5.txt` and
-`expected-output-3.0.0.txt` for the same reason: those versions do not send the index of a `@RepeatedTest` or
-`@TestFactory` without parameters.
+A golden file holds the tree from the version in its name on, until the next version that has a file:
 
-Before adding a per-version file, check whether the reporter can print the same tree from what that version sends.
-That is how `sample.DisabledClassTest$InnerTest` on 3.6.0 became `InnerTest`, like the other versions.
+* `expected-output-<version>.txt` is used from `<version>` up to, not including, the next versioned file.
+* `expected-output.txt` is used below the lowest versioned file, so it holds the tree of the oldest versions. A
+  scenario with only `expected-output.txt` prints the same tree with every version.
+
+`verify-tree.groovy` takes the highest version lower than or equal to the running one. A qualifier is ignored, so
+`3.7.1-SNAPSHOT` counts as 3.7.1. For `nested-tree`, which has `expected-output.txt`, `-3.5.3`, `-3.6.0` and `-3.7.0`:
+
+| surefire                     | golden file                      |
+|------------------------------|----------------------------------|
+| 3.0.0 to 3.5.2               | `expected-output.txt`            |
+| 3.5.3                        | `expected-output-3.5.3.txt`      |
+| 3.6.0, 3.6.1                 | `expected-output-3.6.0.txt`      |
+| 3.7.0, 3.7.1-SNAPSHOT, 3.8.0 | `expected-output-3.7.0.txt`      |
+
+So a new surefire version, a release or a snapshot, is compared with the tree of the closest older version without any
+new file, and a file is only added when that version really prints a different tree.
+
+A version only gets its own file when surefire itself sends different events, not when the reporter has a bug:
+
+* `nested-tree` and `parallel-tree`: 3.0.0 and 3.2.5 do not group a `@TestFactory` without parameters
+  (`expected-output.txt`). 3.5.3 groups it but does not report the `@Nested` class of a `@Disabled` class at all
+  (`-3.5.3`). 3.6.0 reports that class as one skipped line (`-3.6.0`). 3.7.0 reports the skipped test inside it, so
+  the class becomes a node with the test under it (`-3.7.0`).
+* `parameterized-grouping` and `hide-parameterized-runs`: 3.0.0 and 3.2.5 do not send the index of a `@RepeatedTest`
+  or `@TestFactory` without parameters, so those invocations are not grouped (`expected-output.txt`, `-3.5.3`).
+* `aborted-tests`: from 3.6.0 on, surefire reports the tests of the class in another order (`-3.6.0`).
+* `vintage-init-error`: up to 3.5.3 the JUnit4 `initializationError` comes with the class name in front
+  (`expected-output.txt`), from 3.6.0 on without it (`-3.6.0`).
+
+Before adding a file for a version, check whether the reporter can print the same tree from what that version sends.
+That is how `sample.DisabledClassTest$InnerTest` on 3.6.0, and again on 3.7.0, became `InnerTest`, like the other
+versions.
+
+`-Dsnapshot.update` has two modes, and both only write when the tree differs from the golden file in use:
+
+* `-Dsnapshot.update=true` writes the golden file in use. This is the one for a change in the reporter: the tree changes
+  for the versions that file covers.
+* `-Dsnapshot.update=new` writes `expected-output-<running version>.txt`. This is the one for a new surefire version that
+  prints a different tree: the file in use keeps the tree of the older versions.
 
 ## Unit tests
 
@@ -328,20 +364,17 @@ is written by hand first, so the golden file states what the output *should* be,
    locally with:
 
    ```bash
-   for v in 3.0.0 3.2.5 3.5.3 3.6.0; do mvn integration-test -Dit.surefire.version=$v; done
+   for v in 3.0.0 3.2.5 3.5.3 3.6.0 3.6.1 3.7.0; do mvn integration-test -Dit.surefire.version=$v; done
    ```
 
    When one version prints a different tree, the first question is whether the reporter can print the same tree from
    what that version sends (see [Golden files per surefire version](#golden-files-per-surefire-version)). Only when
-   surefire really sends something different does that version get its own golden file:
+   surefire really sends something different does that version get its own golden file, which then also covers the
+   newer versions up to the next file:
 
    ```bash
-   touch src/it/issue-123-short-description/expected-output-3.5.3.txt
-   mvn integration-test -Dit.surefire.version=3.5.3 -Dinvoker.test=issue-123-short-description -Dsnapshot.update=true
+   mvn integration-test -Dit.surefire.version=3.6.0 -Dinvoker.test=issue-123-short-description -Dsnapshot.update=new
    ```
-
-   `-Dsnapshot.update=true` writes to `expected-output-<version>.txt` only if that file already exists, and to
-   `expected-output.txt` otherwise, hence the `touch` first.
 
 7. **Reviewing the golden files in `git diff`** before committing. A golden file is the test's assertion, so an
    unreviewed golden file asserts nothing. The scenario, its golden files and the fix are committed together.
@@ -351,12 +384,13 @@ is written by hand first, so the golden file states what the output *should* be,
 | What                                              | Command                                                                       |
 |---------------------------------------------------|-------------------------------------------------------------------------------|
 | Unit tests only                                   | `mvn test`                                                                    |
-| Unit and integration tests, surefire 3.6.0        | `mvn integration-test`                                                        |
+| Unit and integration tests, surefire 3.7.0        | `mvn integration-test`                                                        |
 | Integration tests with another surefire version   | `mvn integration-test -Dit.surefire.version=3.5.3`                            |
 | One scenario                                      | `mvn integration-test -Dinvoker.test=nested-tree`                             |
 | Skip the unit tests                               | add `-DskipTests` (the sample builds still run their own tests)               |
 | Skip the integration tests                        | add `-Dinvoker.skip=true`                                                     |
 | Accept an intended change in the output           | add `-Dsnapshot.update=true` to any of the above, then review `git diff`      |
+| Add the tree a new surefire version prints        | add `-Dsnapshot.update=new` with `-Dit.surefire.version`, then review `git diff` |
 
 ## Troubleshooting
 
@@ -380,6 +414,6 @@ Central, or a version not yet in the local repository while offline, fails durin
 can be started by hand from its copy, with the same local repository, and a debugger attached on port 8000:
 
 ```bash
-cd target/it/surefire-3.6.0/nested-tree
-mvnDebug test -Dsurefire.version=3.6.0 -Dmaven.repo.local=../../../local-repo
+cd target/it/surefire-3.7.0/nested-tree
+mvnDebug test -Dsurefire.version=3.7.0 -Dmaven.repo.local=../../../local-repo
 ```
