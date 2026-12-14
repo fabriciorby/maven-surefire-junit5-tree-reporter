@@ -21,7 +21,7 @@ Configure your POM like the following
         <dependency>
             <groupId>me.fabriciorby</groupId>
             <artifactId>maven-surefire-junit5-tree-reporter</artifactId>
-            <version>2.2.0</version>
+            <version>2.2.1</version>
         </dependency>
     </dependencies>
     <configuration>
@@ -40,8 +40,9 @@ Configure your POM like the following
 
 | `maven-surefire-plugin` | `maven-surefire-junit5-tree-reporter` |
 |-------------------------|---------------------------------------|
-| `3.6.1` and newer       | `2.2.0` and newer                     |
-| `3.6.0`                 | `2.0.0` and `2.1.0`                   |
+| `3.7.0` and newer       | `2.2.1` and newer                     |
+| `3.6.1`                 | `2.2.0` and newer                     |
+| `3.6.0`                 | `2.0.0` and newer                     |
 | `3.5.4` to `3.5.6`      | Not supported                         |
 | `3.5.3` and older       | `1.5.1` or `2.0.0` and newer          |
 
@@ -51,8 +52,11 @@ This was fixed in `3.6.0`.
 
 Since `3.6.1`, `maven-surefire-plugin` only starts a test set for the top level class, and the `@Nested` classes
 arrive inside it. The tree is built from those entries, which needs `2.2.0` or newer. With `2.1.0` and
-`3.6.1` the nested classes are printed flat inside the outer class, so stay on `3.6.0` or older until `2.2.0`
-is released.
+`3.6.1` the nested classes are printed flat inside the outer class, so stay on `3.6.0` or older, or move to `2.2.0` or newer.
+
+Since `3.7.0`, `maven-surefire-plugin` no longer ships the `StringUtils` class `2.2.0` used. With `2.2.0` and older
+the tree fails to print and surefire leaves those tests out of the results, so failing tests no longer fail the build
+([#116](https://github.com/fabriciorby/maven-surefire-junit5-tree-reporter/issues/116)). Use `2.2.1` or newer.
 
 ### Maven Failsafe
 
