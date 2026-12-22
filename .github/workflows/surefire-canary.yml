@@ -52,6 +52,12 @@ jobs:
         java-version: '8'
         distribution: 'temurin'
         cache: maven
+        # The ~/.m2 cache under the hash of pom.xml alone was saved by the dependency-graph job, without the plugins
+        # of the build like maven-invoker-plugin, and a saved key never changes. Hashing the sample poms too gives a
+        # new key, saved by a build job.
+        cache-dependency-path: |
+          pom.xml
+          src/it/*/pom.xml
     - name: Add the Apache snapshot repository
       if: endsWith(matrix.surefire, '-SNAPSHOT')
       # merged into the settings of the sample builds (mergeUserSettings), next to src/it/settings.xml

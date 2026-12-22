@@ -56,6 +56,12 @@ jobs:
         java-version: '8'
         distribution: 'temurin'
         cache: maven
+        # The ~/.m2 cache under the hash of pom.xml alone was saved by the dependency-graph job, without the plugins
+        # of the build like maven-invoker-plugin, and a saved key never changes. Hashing the sample poms too gives a
+        # new key, saved by a build job.
+        cache-dependency-path: |
+          pom.xml
+          src/it/*/pom.xml
     - name: Cache the repository of the integration tests
       # The sample builds download every surefire version, provider and JUnit into target/local-repo, which the
       # cache of setup-java (~/.m2) does not hold, so each job would download them from Maven Central again. The

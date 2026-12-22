@@ -140,7 +140,9 @@ it too often:
   every surefire version, provider and JUnit into `target/local-repo`. Each job restores and saves it with
   `actions/cache`, keyed by its surefire version and the poms, without `me/fabriciorby` (the reporter under test is
   installed there by the build). The `dependency-graph` job does not use the setup-java cache: it resolves little and
-  finishes first, so it would save a nearly empty `~/.m2` under the key the build jobs share.
+  finishes first, so it would save a nearly empty `~/.m2` under the key the build jobs share. That had already happened
+  under the hash of `pom.xml`, and a saved key never changes, so the `~/.m2` key also hashes the sample poms
+  (`cache-dependency-path`).
 * **The resolver retries longer.** Both workflows set `MAVEN_ARGS` to retry 10 times, starting at 10 s (the default is 3
   times, starting at 5 s). `MAVEN_ARGS` also reaches the sample builds, which run in their own Maven process.
 
