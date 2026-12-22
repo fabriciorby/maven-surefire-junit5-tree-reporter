@@ -56,6 +56,17 @@ jobs:
         java-version: '8'
         distribution: 'temurin'
         cache: maven
+    - name: Cache the repository of the integration tests
+      # The sample builds download every surefire version, provider and JUnit into target/local-repo, which the
+      # cache of setup-java (~/.m2) does not hold, so each job would download them from Maven Central again. The
+      # reporter itself is left out: the build installs the jar under test there.
+      uses: actions/cache@v4
+      with:
+        path: |
+          target/local-repo
+          !target/local-repo/me/fabriciorby
+        key: it-repo-${{ matrix.surefire }}-${{ hashFiles('pom.xml', 'src/it/**/pom.xml') }}
+        restore-keys: it-repo-${{ matrix.surefire }}-
     - name: Build with Maven
       run: mvn -B integration-test --file pom.xml -Dit.surefire.version=${{ matrix.surefire }}
     - name: Show the GitHub job summary
@@ -79,7 +90,8 @@ jobs:
       with:
         java-version: '8'
         distribution: 'temurin'
-        cache: maven
+        # no cache: maven here, this job resolves little and finishes first, so it would save a nearly empty ~/.m2
+        # under the key the build jobs share
     # Optional: Uploads the full dependency graph to GitHub to improve the quality of Dependabot alerts this repository can receive
     - name: Update dependency graph
       uses: advanced-security/maven-dependency-submission-action@a64327a7329c9939cf675e458452febe1894a70c
