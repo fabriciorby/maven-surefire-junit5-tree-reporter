@@ -55,24 +55,21 @@ jobs:
       with:
         java-version: '8'
         distribution: 'temurin'
-        cache: maven
-        # The ~/.m2 cache under the hash of pom.xml alone was saved by the dependency-graph job, without the plugins
-        # of the build like maven-invoker-plugin, and a saved key never changes. Hashing the sample poms too gives a
-        # new key, saved by a build job.
-        cache-dependency-path: |
-          pom.xml
-          src/it/*/pom.xml
-    - name: Cache the repository of the integration tests
-      # The sample builds download every surefire version, provider and JUnit into target/local-repo, which the
-      # cache of setup-java (~/.m2) does not hold, so each job would download them from Maven Central again. The
-      # reporter itself is left out: the build installs the jar under test there.
+        # no cache: maven, the step below caches ~/.m2 too. The setup-java key (the hash of the poms) was first
+        # saved by the dependency-graph job without the plugins of this build, and a saved key never changes.
+    - name: Cache the Maven repositories
+      # ~/.m2 for the build and its plugins, and target/local-repo, where the sample builds download every surefire
+      # version, provider and JUnit. Without it each job downloads them all from Maven Central again. The reporter
+      # itself is left out: the build installs the jar under test there.
       uses: actions/cache@v4
       with:
         path: |
+          ~/.m2/repository
           target/local-repo
+          !~/.m2/repository/me/fabriciorby
           !target/local-repo/me/fabriciorby
-        key: it-repo-${{ matrix.surefire }}-${{ hashFiles('pom.xml', 'src/it/**/pom.xml') }}
-        restore-keys: it-repo-${{ matrix.surefire }}-
+        key: maven-repo-${{ matrix.surefire }}-${{ hashFiles('pom.xml', 'src/it/**/pom.xml') }}
+        restore-keys: maven-repo-${{ matrix.surefire }}-
     - name: Build with Maven
       run: mvn -B integration-test --file pom.xml -Dit.surefire.version=${{ matrix.surefire }}
     - name: Show the GitHub job summary

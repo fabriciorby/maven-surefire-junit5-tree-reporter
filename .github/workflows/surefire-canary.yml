@@ -51,13 +51,8 @@ jobs:
       with:
         java-version: '8'
         distribution: 'temurin'
-        cache: maven
-        # The ~/.m2 cache under the hash of pom.xml alone was saved by the dependency-graph job, without the plugins
-        # of the build like maven-invoker-plugin, and a saved key never changes. Hashing the sample poms too gives a
-        # new key, saved by a build job.
-        cache-dependency-path: |
-          pom.xml
-          src/it/*/pom.xml
+        # no cache: maven, the step below caches ~/.m2 too. The setup-java key (the hash of the poms) was first
+        # saved by the dependency-graph job without the plugins of this build, and a saved key never changes.
     - name: Add the Apache snapshot repository
       if: endsWith(matrix.surefire, '-SNAPSHOT')
       # merged into the settings of the sample builds (mergeUserSettings), next to src/it/settings.xml
@@ -89,15 +84,17 @@ jobs:
           </profiles>
         </settings>
         XML
-    - name: Cache the repository of the integration tests
+    - name: Cache the Maven repositories
       # see maven-test-suite.yml, a snapshot is still checked for updates once a day
       uses: actions/cache@v4
       with:
         path: |
+          ~/.m2/repository
           target/local-repo
+          !~/.m2/repository/me/fabriciorby
           !target/local-repo/me/fabriciorby
-        key: it-repo-${{ matrix.surefire }}-${{ hashFiles('pom.xml', 'src/it/**/pom.xml') }}
-        restore-keys: it-repo-${{ matrix.surefire }}-
+        key: maven-repo-${{ matrix.surefire }}-${{ hashFiles('pom.xml', 'src/it/**/pom.xml') }}
+        restore-keys: maven-repo-${{ matrix.surefire }}-
     - name: Integration tests
       id: it
       # A download refused by Maven Central (429, or a 5xx) is not a surefire change: the run waits and tries once

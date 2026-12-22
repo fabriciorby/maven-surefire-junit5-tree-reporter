@@ -136,13 +136,13 @@ If the previous version stays supported, it is added to `OLDER_VERSIONS`. The de
 Maven Central sometimes answers `429 Too Many Requests` to the shared GitHub runners. Two things keep CI from hitting
 it too often:
 
-* **The repository of the sample builds is cached.** setup-java only caches `~/.m2`, but the sample builds download
-  every surefire version, provider and JUnit into `target/local-repo`. Each job restores and saves it with
+* **The Maven repositories are cached.** Each build job restores and saves `~/.m2/repository` (the build and its
+  plugins) and `target/local-repo` (every surefire version, provider and JUnit the sample builds download) with
   `actions/cache`, keyed by its surefire version and the poms, without `me/fabriciorby` (the reporter under test is
-  installed there by the build). The `dependency-graph` job does not use the setup-java cache: it resolves little and
-  finishes first, so it would save a nearly empty `~/.m2` under the key the build jobs share. That had already happened
-  under the hash of `pom.xml`, and a saved key never changes, so the `~/.m2` key also hashes the sample poms
-  (`cache-dependency-path`).
+  installed there by the build). setup-java's `cache: maven` is not used: it only holds `~/.m2`, under one key for
+  every job, and that key was first saved by the `dependency-graph` job, which resolves little and finishes first.
+  A saved key never changes, so the build jobs kept restoring a `~/.m2` without `maven-invoker-plugin` and downloading
+  it again.
 * **The resolver retries longer.** Both workflows set `MAVEN_ARGS` to retry 10 times, starting at 10 s (the default is 3
   times, starting at 5 s). `MAVEN_ARGS` also reaches the sample builds, which run in their own Maven process.
 
