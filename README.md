@@ -6,6 +6,8 @@ This is a dependency for [maven-surefire-plugin](https://maven.apache.org/surefi
 
 [![Maven Central](https://img.shields.io/maven-central/v/me.fabriciorby/maven-surefire-junit5-tree-reporter?style=for-the-badge)](https://search.maven.org/artifact/me.fabriciorby/maven-surefire-junit5-tree-reporter)
 [![Apache License, Version 2.0, January 2004](https://img.shields.io/github/license/apache/maven.svg?label=License&style=for-the-badge)](http://www.apache.org/licenses/LICENSE-2.0)
+[![Build](https://img.shields.io/github/actions/workflow/status/fabriciorby/maven-surefire-junit5-tree-reporter/maven-test-suite.yml?branch=master&label=Build&style=for-the-badge)](https://github.com/fabriciorby/maven-surefire-junit5-tree-reporter/actions/workflows/maven-test-suite.yml?query=branch%3Amaster)
+[![Latest surefire](https://img.shields.io/github/actions/workflow/status/fabriciorby/maven-surefire-junit5-tree-reporter/surefire-canary.yml?branch=master&label=Latest%20surefire&style=for-the-badge)](https://github.com/fabriciorby/maven-surefire-junit5-tree-reporter/actions/workflows/surefire-canary.yml)
 
 ## Installation
 
@@ -45,6 +47,10 @@ Configure your POM like the following
 | `3.6.0`                 | `2.0.0` and newer                     |
 | `3.5.4` to `3.5.6`      | Not supported                         |
 | `3.5.3` and older       | `1.5.1` or `2.0.0` and newer          |
+
+Every supported version in the table is tested on each change. The latest `maven-surefire-plugin` release and the
+latest snapshot of its next version are also tested every day, which is the **Latest surefire** badge above: when it is
+red, a new surefire version changed something the reporter depends on, and an issue is opened for it.
 
 `maven-surefire-plugin` versions `3.5.4` to `3.5.6` stopped sending the nested class of JUnit5 `@Nested` tests,
 so the tree cannot be built ([apache/maven-surefire#3203](https://github.com/apache/maven-surefire/issues/3203)).
@@ -663,6 +669,9 @@ printed during the test execution.
 The tree is compared with golden files in unit tests (`mvn test`) and in integration tests that run real Maven
 builds with every supported maven-surefire-plugin version (`mvn integration-test`). Every bug fix should come with
 such a test.
+
+A daily workflow, the Surefire canary, runs the same integration tests with the latest maven-surefire-plugin release
+and snapshot, and opens an issue when they fail.
 
 [docs/integration-tests.md](docs/integration-tests.md) explains how they work, why each piece is there, and how to
 add a test for a bug.
