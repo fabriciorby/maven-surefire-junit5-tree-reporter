@@ -51,7 +51,8 @@ jobs:
       with:
         java-version: '8'
         distribution: 'temurin'
-        cache: maven
+        # no cache: maven, the step below caches ~/.m2 too. The setup-java key (the hash of the poms) was first
+        # saved by the dependency-graph job without the plugins of this build, and a saved key never changes.
     - name: Add the Apache snapshot repository
       if: endsWith(matrix.surefire, '-SNAPSHOT')
       # merged into the settings of the sample builds (mergeUserSettings), next to src/it/settings.xml
@@ -83,17 +84,63 @@ jobs:
           </profiles>
         </settings>
         XML
+    - name: Cache the Maven repositories
+      # see maven-test-suite.yml, a snapshot is still checked for updates once a day
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.m2/repository
+          target/local-repo
+          !~/.m2/repository/me/fabriciorby
+          !target/local-repo/me/fabriciorby
+        key: maven-repo-${{ matrix.surefire }}-${{ hashFiles('pom.xml', 'src/it/**/pom.xml') }}
+        restore-keys: maven-repo-${{ matrix.surefire }}-
     - name: Integration tests
-      run: mvn -B integration-test --file pom.xml -Dit.surefire.version=${{ matrix.surefire }}
+      id: it
+      # A download refused by Maven Central (429, or a 5xx) is not a surefire change: the run waits and tries once
+      # more, and if it fails the same way again, the next step fails instead of this one, so the report job does
+      # not open an issue for it.
+      run: |
+        refused='status code: (429|5[0-9][0-9])|Could not transfer artifact'
+        for attempt in 1 2; do
+          if mvn -B integration-test --file pom.xml -Dit.surefire.version=${{ matrix.surefire }} 2>&1 | tee maven.log; then
+            exit 0
+          fi
+          # a scenario whose tree or results were checked and differ is a real failure, whatever else happened
+          if grep -q 'AssertionError' maven.log; then exit 1; fi
+          if ! grep -qE "$refused" maven.log && ! grep -sqE "$refused" target/it/*/*/build.log; then
+            exit 1
+          fi
+          echo "::warning::Maven Central refused a download (attempt $attempt)"
+          if [ "$attempt" = 1 ]; then sleep 600; fi
+        done
+        echo "refused=true" >> "$GITHUB_OUTPUT"
+    - name: Maven Central unavailable
+      if: steps.it.outputs.refused == 'true'
+      run: |
+        echo "::error::Maven Central refused downloads twice, ${{ matrix.surefire }} was not tested"
+        exit 1
 
   report:
     needs: [surefire-versions, canary]
     if: failure()
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       issues: write
     steps:
-    - env:
+    - id: cause
+      # no issue when every failed job only failed on "Maven Central unavailable"
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        failed=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
+          --jq '[.jobs[] | select(.conclusion == "failure") | .steps[] | select(.conclusion == "failure") | .name]
+                | map(select(. != "Maven Central unavailable")) | length')
+        echo "real=$([ "$failed" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        if [ "$failed" -eq 0 ]; then echo "::notice::Only Maven Central refused downloads, no issue opened"; fi
+    - if: steps.cause.outputs.real == 'true'
+      env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         GH_REPO: ${{ github.repository }}
         VERSIONS: ${{ needs.surefire-versions.outputs.versions }}

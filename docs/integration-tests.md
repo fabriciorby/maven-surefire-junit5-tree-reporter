@@ -133,9 +133,18 @@ nothing: the golden file of the closest older version keeps applying.
 If the previous version stays supported, it is added to `OLDER_VERSIONS`. The dependency graph upload runs in its own
 `dependency-graph` job, so it does not depend on the matrix.
 
-Maven Central sometimes answers `429 Too Many Requests` to the shared GitHub runners. Both workflows set `MAVEN_ARGS`
-to retry 10 times, starting at 10 s (the default is 3 times, starting at 5 s). `MAVEN_ARGS` also reaches the sample
-builds, which run in their own Maven process.
+Maven Central sometimes answers `429 Too Many Requests` to the shared GitHub runners. Two things keep CI from hitting
+it too often:
+
+* **The Maven repositories are cached.** Each build job restores and saves `~/.m2/repository` (the build and its
+  plugins) and `target/local-repo` (every surefire version, provider and JUnit the sample builds download) with
+  `actions/cache`, keyed by its surefire version and the poms, without `me/fabriciorby` (the reporter under test is
+  installed there by the build). setup-java's `cache: maven` is not used: it only holds `~/.m2`, under one key for
+  every job, and that key was first saved by the `dependency-graph` job, which resolves little and finishes first.
+  A saved key never changes, so the build jobs kept restoring a `~/.m2` without `maven-invoker-plugin` and downloading
+  it again.
+* **The resolver retries longer.** Both workflows set `MAVEN_ARGS` to retry 10 times, starting at 10 s (the default is 3
+  times, starting at 5 s). `MAVEN_ARGS` also reaches the sample builds, which run in their own Maven process.
 
 CI runs `mvn integration-test` and not `mvn verify`, because the `verify` phase also runs the gpg signing used for
 releases. The release workflow runs `mvn deploy`, which passes through `integration-test`, so a release runs these
@@ -332,8 +341,14 @@ Each version runs `mvn integration-test -Dit.surefire.version=<version>` with th
 file is compared with the closest older one (see [Golden files per surefire version](#golden-files-per-surefire-version)),
 so a new version only fails when it prints a different tree or breaks the build, like `failing-build` checks.
 
+A download refused by Maven Central (`429`, a `5xx` or `Could not transfer artifact`, in the build or in a sample build)
+is not a surefire change. When a job fails that way and no scenario failed its checks (`AssertionError`), it waits 10
+minutes and runs once more. If Maven Central refuses again, the job fails on a separate step, `Maven Central
+unavailable`, instead of `Integration tests`.
+
 When a job fails, the `report` job opens an issue titled `Surefire canary failed` with the versions and a link to the
-run, or comments on that issue if it is still open. What to do next depends on the diff in the red job: a bug in the
+run, or comments on that issue if it is still open. When every failed job only failed on `Maven Central unavailable`, it
+opens nothing and leaves a notice on the run. What to do next depends on the diff in the red job: a bug in the
 reporter gets fixed, and a tree that surefire really changed gets its golden file with `-Dsnapshot.update=new`. The
 issue is closed by hand once the canary is green again.
 
