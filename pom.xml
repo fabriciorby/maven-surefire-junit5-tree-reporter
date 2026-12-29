@@ -31,7 +31,7 @@
         <!-- -Dsnapshot.update=true writes the current tree to the golden file in use, =new to expected-output-<surefire version>.txt -->
         <snapshot.update>false</snapshot.update>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <junit-bom.version>5.14.0</junit-bom.version>
+        <junit-bom.version>6.1.3</junit-bom.version>
     </properties>
 
     <dependencyManagement>
