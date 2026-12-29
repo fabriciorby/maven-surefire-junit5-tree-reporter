@@ -61,7 +61,7 @@ jobs:
       # ~/.m2 for the build and its plugins, and target/local-repo, where the sample builds download every surefire
       # version, provider and JUnit. Without it each job downloads them all from Maven Central again. The reporter
       # itself is left out: the build installs the jar under test there.
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.m2/repository

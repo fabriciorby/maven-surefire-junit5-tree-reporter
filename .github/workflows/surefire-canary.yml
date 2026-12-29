@@ -86,7 +86,7 @@ jobs:
         XML
     - name: Cache the Maven repositories
       # see maven-test-suite.yml, a snapshot is still checked for updates once a day
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.m2/repository
