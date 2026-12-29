@@ -84,7 +84,12 @@ jobs:
           -s "$PWD/target/it/surefire-${{ matrix.surefire }}/interpolated-settings.xml"
 
   dependency-graph:
+    # Dependency submission needs contents: write, which Dependabot pull requests never get (read-only token), so the
+    # job only runs on push to master, where the snapshot matters anyway.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
     - uses: actions/checkout@v7
